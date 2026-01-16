@@ -23,13 +23,13 @@ crate-type = ["rlib"]
 bench = false
 
 [dependencies]
-thiserror = "1.0.68"
+thiserror = "2.0.17"
 
 [build-dependencies]
 curl = "0.4.47"
 lazy_static = "1.5.0"
-zip = "2.2.0"
-bindgen = "0.70.1"
+zip = "7.1.0"
+bindgen = "0.72.1"
 
 [package.metadata.docs.rs]
 rustc-args = ["--cfg", "docsrs"]
