@@ -560,14 +560,15 @@ fn main() {
         .generate_comments(true)
         .opaque_type("void")
         .opaque_type("std::.*")
-        .default_enum_style(bindgen::EnumVariation::Rust {
-            non_exhaustive: false,
-        })
+        .default_enum_style(bindgen::EnumVariation::Rust { non_exhaustive: false })
         .translate_enum_integer_types(true)
         .clang_arg(r"-xc++")
         .clang_arg(r"-std=c++14")
         .clang_arg(r"-static-libstdc++")
-        .clang_arg(format!("-I{}", rdfox_header_dir().to_str().unwrap()))
+        .clang_arg(format!(
+            "-I{}",
+            rdfox_header_dir().to_str().unwrap()
+        ))
         .clang_arg("-v")
         // .clang_arg(r"-Wl,--whole-archive RDFox-static -Wl,--no-whole-archive")
         // .emit_builtins()
