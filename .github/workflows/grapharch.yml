@@ -1,8 +1,9 @@
 name: GraphArch
 
 on:
+  # Daily: pick up a new GraphArch release; the publisher skips an up-to-date site.
   schedule:
-    - cron: '36 1 * * *'
+    - cron: '14 0 * * *'
   push:
     branches: ["main"]
   pull_request:
@@ -26,7 +27,7 @@ jobs:
 
   documentation:
     needs: publication-contract
-    uses: EKGF/grapharch/.github/workflows/publish-repository-pages.yml@main
+    uses: EKGF/grapharch/.github/workflows/publish-repository-pages.yml@latest
     with:
       source: "."
       deploy: true

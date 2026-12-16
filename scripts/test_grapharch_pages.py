@@ -39,20 +39,20 @@ def violations(text):
     """Validate only caller wiring; deployment guards belong to the callee."""
     text = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
     errors = []
-    if values(block(text, "permissions")) != {"contents": "read"}:
-        errors.append("workflow permissions must be read-only")
-    if not re.search(r"(?m)^  schedule:\n    - cron:", text):
-        errors.append("documentation must regenerate on schedule")
     if "  workflow_dispatch:" not in text:
         errors.append("documentation must allow manual regeneration")
+    if values(block(text, "permissions")) != {"contents": "read"}:
+        errors.append("workflow permissions must be read-only")
     jobs = block(text, "jobs")
     job_match = re.search(r"(?m)^( +)documentation:[ \t]*$", jobs)
     if job_match is None:
         return errors + ["missing shared documentation job"]
     indent = len(job_match.group(1))
     documentation = block(jobs, "documentation", indent)
-    if not re.search(rf"(?m)^\s+uses:[ \t]*{re.escape(PUBLISHER)}@main(?:[ \t]+#[^\n]*)?[ \t]*$", documentation):
-        errors.append("documentation must use the latest shared publisher on main")
+    if not re.search(rf"(?m)^\s+uses:[ \t]*{re.escape(PUBLISHER)}@latest[ \t]*$", documentation):
+        errors.append("documentation must use the latest GraphArch release of the shared publisher")
+    if not re.search(r"(?m)^  schedule:[ \t]*\n\s+- cron:", text):
+        errors.append("the site must rebuild daily to pick up the latest GraphArch release")
     if not re.search(r"(?m)^\s+needs:[ \t]*(publication-contract|\[publication-contract\])[ \t]*$", documentation):
         errors.append("documentation must depend on the caller contract")
     if not re.search(r"(?m)^\s+deploy:[ \t]*true[ \t]*$", documentation):
@@ -84,17 +84,12 @@ class PublicationContract(unittest.TestCase):
     def test_build_only_caller_is_rejected(self):
         self.assertTrue(violations(self.workflow.replace("deploy: true", "deploy: false")))
 
-    def test_frozen_publisher_references_are_rejected(self):
-        for reference in ("a" * 40, "v0", "v0.2.52"):
-            with self.subTest(reference=reference):
-                changed = self.workflow.replace(PUBLISHER + "@main", PUBLISHER + "@" + reference)
-                self.assertNotEqual(changed, self.workflow)
-                self.assertTrue(violations(changed))
+    def test_pinned_caller_is_rejected(self):
+        for ref in ("main", "a" * 40, "v0.2.68"):
+            self.assertTrue(violations(self.workflow.replace(PUBLISHER + "@latest", PUBLISHER + "@" + ref)))
 
-    def test_missing_schedule_is_rejected(self):
-        changed = re.sub(r"(?m)^  schedule:\n    - cron:[^\n]*\n", "", self.workflow)
-        self.assertNotEqual(changed, self.workflow)
-        self.assertTrue(violations(changed))
+    def test_caller_without_daily_schedule_is_rejected(self):
+        self.assertTrue(violations(re.sub(r"(?m)^  schedule:\n.*\n", "", self.workflow)))
 
     def test_global_write_permissions_are_rejected(self):
         self.assertTrue(violations(self.workflow.replace("contents: read", "contents: write", 1)))
