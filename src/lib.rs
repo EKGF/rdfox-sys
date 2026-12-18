@@ -10,7 +10,7 @@
 
 extern crate core;
 
-pub use error::Error;
+pub use {error::Error, exception::Exception};
 
 mod error;
 mod exception;

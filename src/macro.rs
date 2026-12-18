@@ -1,7 +1,7 @@
 #[macro_export]
 macro_rules! database_call {
     ($function:expr) => {{
-        $crate::CException::handle(
+        $crate::Exception::handle(
             "unknown database action",
             core::panic::AssertUnwindSafe(|| unsafe { $function }),
         )
@@ -13,7 +13,7 @@ macro_rules! database_call {
             "{}",
             $action
         );
-        rdfox_sys::CException::handle(
+        rdfox_sys::Exception::handle(
             $action,
             core::panic::AssertUnwindSafe(|| unsafe { $function }),
         )
