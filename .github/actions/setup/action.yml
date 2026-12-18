@@ -33,21 +33,23 @@ runs:
           echo "LLVM_CONFIG_PATH=${bindir}"
         } >> "$GITHUB_ENV"
 
-    - name: macOS - Install LLVM and Clang
+    # Xcode's libclang is enough for bindgen. Homebrew no longer ships Intel
+    # bottles for llvm, so `brew install llvm` builds from source on
+    # macos-15-intel and takes hours.
+    - name: macOS - Use Xcode libclang
       if: runner.os == 'macOS'
       shell: bash
       run: |
-        if ! brew list llvm > /dev/null 2>&1; then
-          if ! brew install llvm; then
-            printf 'Could not install LLVM\n' >&2
-            exit 1
-          fi
+        developer="$(xcode-select -p)" || { printf 'xcode-select -p failed\n' >&2; exit 1; }
+        libdir="${developer}/Toolchains/XcodeDefault.xctoolchain/usr/lib"
+        if [[ ! -f "${libdir}/libclang.dylib" ]]; then
+          printf 'libclang.dylib not found in %s\n' "${libdir}" >&2
+          exit 1
         fi
-        prefix="$(brew --prefix llvm)" || { printf 'brew --prefix llvm failed\n' >&2; exit 1; }
+        sdkroot="$(xcrun --sdk macosx --show-sdk-path)" || { printf 'xcrun failed\n' >&2; exit 1; }
         {
-          echo "LIBCLANG_PATH=${prefix}/lib"
-          echo "LLVM_CONFIG_PATH=${prefix}/bin"
-          echo "SDKROOT=$(xcrun --sdk macosx --show-sdk-path)"
+          echo "LIBCLANG_PATH=${libdir}"
+          echo "SDKROOT=${sdkroot}"
         } >> "$GITHUB_ENV"
 
     - name: Windows - Use preinstalled LLVM
