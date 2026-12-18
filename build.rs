@@ -473,9 +473,6 @@ fn check_cpp() {
     }
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
-fn check_llvm_via_brew() -> Option<String> { None }
-
 // The CRDFox.h file misses the `#include <cstddef>` statement which is
 // needed to define the symbol `nullptr_t`. This is only an issue on Linux,
 // things compile fine on Darwin.
