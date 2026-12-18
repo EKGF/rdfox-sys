@@ -41,5 +41,16 @@ jobs:
       - name: Build library
         run: cargo build --release --lib
 
+      - name: Windows - Put libRDFox.dll on PATH
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          dll="$(find target/release/build -name libRDFox.dll -print -quit)"
+          if [[ -z "${dll}" ]]; then
+            printf 'libRDFox.dll not found under target/release/build\n' >&2
+            exit 1
+          fi
+          cygpath -w "$(dirname "${dll}")" >> "$GITHUB_PATH"
+
       - name: Test library
         run: cargo test --release --lib

@@ -517,8 +517,13 @@ fn main() {
     );
 
     // Tell cargo to tell rustc to link the libRDFox.dylib shared library.
+    // On Windows the import library for libRDFox.dll is libRDFox.lib.
     #[cfg(feature = "rdfox-dylib")]
-    println!("cargo:rustc-link-lib=dylib=RDFox");
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        println!("cargo:rustc-link-lib=dylib=libRDFox");
+    } else {
+        println!("cargo:rustc-link-lib=dylib=RDFox");
+    }
 
     // Tell cargo to tell rustc to link the libRDFox.a static library.
     #[cfg(not(feature = "rdfox-dylib"))]
