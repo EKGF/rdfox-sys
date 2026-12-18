@@ -27,11 +27,11 @@ fn rdfox_os_name() -> &'static str {
         Some("x86_64-unknown-linux-gnu") => return "linux",
         Some("x86_64-apple-darwin") => return "macOS",
         Some("aarch64-apple-darwin") => return "macOS",
-        Some("x86_64-pc-windows-msvc") => return "windows",
+        Some("x86_64-pc-windows-msvc") => return "win64",
         _ => (),
     }
     if FAMILY == "windows" {
-        FAMILY
+        "win64"
     } else if OS == "macos" {
         "macOS"
     } else if OS == "linux" {
@@ -116,6 +116,7 @@ const BLOCK_LIST_ITEMS: &[&str] = &[
     "__std.*",
     "_opaque.*",
     "^_Tp$",
+    "^CRDFoxException$",
 ];
 const ALLOW_LIST_ITEMS: &[&str] = &["^RDFOX_.*", "^C.*"];
 // const ALLOW_LIST_ITEMS: &[&str] = &[".*"];
@@ -127,16 +128,20 @@ lazy_static! {
         .unwrap_or("https://rdfox-distribution.s3.eu-west-2.amazonaws.com/release");
 }
 
-#[cfg(not(any(feature = "rdfox-7-0a", feature = "rdfox-7-2a",)))]
+#[cfg(not(any(feature = "rdfox-7-0a", feature = "rdfox-7-2a", feature = "rdfox-7-5d",)))]
 compile_error!("You have to at least specify one of the rdfox-X-Y version number features");
 
 lazy_static! {
     static ref RDFOX_VERSION_EXPECTED: &'static str = option_env!("RDFOX_VERSION_EXPECTED")
         .unwrap_or(
-            if cfg!(feature = "rdfox-7-0a") {
-                "7.0a"
+            // Newest selected version wins, so `--all-features` builds
+            // against a version that can still be downloaded.
+            if cfg!(feature = "rdfox-7-5d") {
+                "7.5d"
             } else if cfg!(feature = "rdfox-7-2a") {
                 "7.2a"
+            } else if cfg!(feature = "rdfox-7-0a") {
+                "7.0a"
             } else {
                 panic!("Unknown RDFOX version")
             }
@@ -284,9 +289,6 @@ fn unzip_rdfox(zip_file: PathBuf, archive_name: String) -> PathBuf {
 }
 
 fn set_clang_path<S: Into<String>>(path: Option<S>) -> Option<(PathBuf, PathBuf)> {
-    if path.is_none() {
-        return None;
-    }
     path.as_ref()?;
     let path = PathBuf::from(path.unwrap().into());
     if !path.exists() {
@@ -305,9 +307,6 @@ fn set_clang_path<S: Into<String>>(path: Option<S>) -> Option<(PathBuf, PathBuf)
 }
 
 fn set_llvm_config_path<S: Into<String>>(path: Option<S>) -> Option<(PathBuf, PathBuf)> {
-    if path.is_none() {
-        return None;
-    }
     path.as_ref()?;
     let path = PathBuf::from(path.unwrap().into());
     if !path.exists() {
@@ -347,30 +346,32 @@ fn add_clang_path() {
     );
 }
 
+// `llvm-config` is optional: bindgen only needs libclang (found by clang-sys),
+// and the official LLVM Windows installer does not ship `llvm-config`.
 fn add_llvm_path() {
-    let (_, llvm_config_bin) = set_llvm_config_path(option_env!("LLVM_CONFIG_PATH"))
+    let Some((_, llvm_config_bin)) = set_llvm_config_path(option_env!("LLVM_CONFIG_PATH"))
         .or_else(|| set_llvm_config_path(option_env!("LLVM_PATH")))
         .or_else(|| set_llvm_config_path(check_llvm_via_brew()))
         .or_else(|| set_llvm_config_path(Some("/usr/local/opt/llvm")))
         .or_else(|| set_llvm_config_path(Some("/usr/bin")))
-        .unwrap_or_else(|| panic!("Could not find the LLVM path"));
+    else {
+        println!("cargo:warning=Could not find the LLVM path");
+        return;
+    };
 
     // Now get the REAL llvm path from the llvm-config utility itself
-    let llvm_config_path = Command::new(llvm_config_bin)
-        // .env(
-        //     "PATH",
-        //     format!(
-        //         "{}:~/llvm/build/bin:{}/bin",
-        //         env!("PATH"),
-        //         llvm_config_path.display()
-        //     ),
-        // )
-        .args(["--prefix"])
-        .output()
-        .expect("`llvm-config` must be in PATH")
-        .stdout;
+    let output = match Command::new(&llvm_config_bin).args(["--prefix"]).output() {
+        Ok(output) if output.status.success() => output,
+        _ => {
+            println!(
+                "cargo:warning=Could not run {}",
+                llvm_config_bin.display()
+            );
+            return;
+        },
+    };
     let llvm_config_path =
-        String::from_utf8(llvm_config_path).expect("`llvm-config --prefix` output must be UTF-8");
+        String::from_utf8(output.stdout).expect("`llvm-config --prefix` output must be UTF-8");
     let llvm_config_path = llvm_config_path.trim();
 
     println!("cargo:rustc-env=LLVM_CONFIG_PATH={llvm_config_path}");
@@ -389,10 +390,7 @@ fn check_homebrew_prefix() -> Option<PathBuf> {
     if let Ok(output) = Command::new("brew").args(["--prefix"]).output() {
         let homebrew_prefix =
             String::from_utf8(output.stdout).expect("`brew --prefix` output must be UTF-8");
-        #[allow(irrefutable_let_patterns)]
-        if let Ok(path) = PathBuf::try_from(homebrew_prefix) {
-            return Some(path);
-        }
+        return Some(PathBuf::from(homebrew_prefix));
     }
     None
 }
@@ -556,18 +554,19 @@ fn main() {
             out_path.display(),
             rdfox_archive_name()
         ))
-        .rust_target(RustTarget::Nightly)
+        .rust_target(RustTarget::nightly())
         .generate_comments(true)
         .opaque_type("void")
         .opaque_type("std::.*")
-        .default_enum_style(bindgen::EnumVariation::Rust {
-            non_exhaustive: false,
-        })
+        .default_enum_style(bindgen::EnumVariation::Rust { non_exhaustive: false })
         .translate_enum_integer_types(true)
         .clang_arg(r"-xc++")
-        .clang_arg(r"-std=c++14")
+        .clang_arg(r"-std=c++17")
         .clang_arg(r"-static-libstdc++")
-        .clang_arg(format!("-I{}", rdfox_header_dir().to_str().unwrap()))
+        .clang_arg(format!(
+            "-I{}",
+            rdfox_header_dir().to_str().unwrap()
+        ))
         .clang_arg("-v")
         // .clang_arg(r"-Wl,--whole-archive RDFox-static -Wl,--no-whole-archive")
         // .emit_builtins()

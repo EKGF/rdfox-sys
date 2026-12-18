@@ -35,14 +35,16 @@ bindgen = "0.72.1"
 rustc-args = ["--cfg", "docsrs"]
 
 [features]
-default = ["rdfox-7-2a", "rdfox-dylib"]
+default = ["rdfox-7-5d", "rdfox-dylib"]
 #
 # Switch on if you want to link to `libRDFox.dylib` rather than `libRDFox.a`
 #
 rdfox-dylib = []
 rdfox-static = []
 #
-# Select one version
+# Select one version. RDFox 7.0a and 7.2a are no longer downloadable from
+# rdfox-distribution (HTTP 403); 7.5d is the oldest release still published.
 #
 rdfox-7-0a = []
 rdfox-7-2a = []
+rdfox-7-5d = []
